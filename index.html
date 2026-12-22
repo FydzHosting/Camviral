@@ -247,7 +247,7 @@ const PERINTAH={
   kontak
 };
 $('cmd').onkeydown=e=>{if(e.key!=='Enter')return;const t=e.target.value.trim().toLowerCase();e.target.value='';if(!t)return;log('> '+t);(PERINTAH[t]||(()=>log('Tidak dikenal. Ketik bantuan.')))()};
-let mode='',area,acuan,pin='',timer,hitungJeda,audio,kunci,kena=0,bukti=[],terakhir=0;
+let keadaan='aman',adaTangan=0,pulih=0,mode='',area,acuan,pin='',timer,hitungJeda,audio,kunci,kena=0,bukti=[],terakhir=0;
 const kecil=document.createElement('canvas');kecil.width=96;kecil.height=72;
 const kg=kecil.getContext('2d',{willReadFrequently:true});
 
@@ -256,32 +256,60 @@ function bunyi(){
   o.type='square';o.frequency.setValueAtTime(700,t);o.frequency.linearRampToValueAtTime(1400,t+.4);o.frequency.linearRampToValueAtTime(700,t+.8);
   gn.gain.value=.3;o.connect(gn).connect(audio.destination);o.start(t);o.stop(t+.85);
 }
-// ambil area yang dijaga sebagai gambar abu-abu kecil
+// area dijaga = 64x48, diambil dengan tepi 8 piksel untuk menoleransi goyangan kecil
 function cuplik(){
-  const W=v.videoWidth,H=v.videoHeight,x=arah==='user'?1-area.x-area.w:area.x;
-  kg.drawImage(v,x*W,area.y*H,area.w*W,area.h*H,0,0,96,72);
-  const d=kg.getImageData(0,0,96,72).data,o=new Float32Array(96*72);let n=0;
-  for(let i=0;i<o.length;i++){o[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;n+=o[i]}
-  n/=o.length;return o.map(p=>p-n);
+  const W=v.videoWidth,H=v.videoHeight,x=arah==='user'?1-area.x-area.w:area.x,tx=area.w/8,ty=area.h/6;
+  kecil.width=80;kecil.height=64;
+  kg.drawImage(v,(x-tx)*W,(area.y-ty)*H,(area.w+2*tx)*W,(area.h+2*ty)*H,0,0,80,64);
+  const d=kg.getImageData(0,0,80,64).data,o=new Float32Array(80*64);
+  for(let i=0;i<o.length;i++)o[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;
+  return o;
+}
+function dalam(p){const o=new Float32Array(64*48);for(let y=0;y<48;y++)o.set(p.subarray((y+8)*80+8,(y+8)*80+72),y*64);return o}
+// selisih terkecil dari semua pergeseran, 0 = sama persis
+function selisih(ref,kini){
+  let min=1;
+  for(let dy=0;dy<=16;dy+=2)for(let dx=0;dx<=16;dx+=2){
+    let rata=0,n=0,beda=0;
+    for(let y=0;y<48;y+=2)for(let x=0;x<64;x+=2){rata+=kini[(y+dy)*80+x+dx]-ref[y*64+x];n++}
+    rata/=n;
+    for(let y=0;y<48;y+=2)for(let x=0;x<64;x+=2)if(Math.abs(kini[(y+dy)*80+x+dx]-ref[y*64+x]-rata)>30)beda++;
+    min=Math.min(min,beda/n);
+  }
+  return min;
+}
+function tanganDiArea(){
+  const x=arah==='user'?1-area.x-area.w:area.x;
+  return tangan.detectForVideo(v,performance.now()).landmarks.some(l=>l.some(p=>p.x>x-.05&&p.x<x+area.w+.05&&p.y>area.y-.05&&p.y<area.y+area.h+.05));
 }
 function potret(){
   const o=document.createElement('canvas');o.width=v.videoWidth;o.height=v.videoHeight;const k=o.getContext('2d');
   if(arah==='user'){k.translate(o.width,0);k.scale(-1,1)}k.drawImage(v,0,0);return o.toDataURL('image/jpeg',.7);
 }
+function lapor2(teks,alarm){
+  log(teks);notif(teks);
+  if(alarm){terakhir=Date.now();bunyi();navigator.vibrate?.([300,100,300]);bukti.unshift([new Date().toLocaleTimeString('id-ID')+' '+teks,potret()]);bukti.length=Math.min(bukti.length,12)}
+}
 function pantau(){
-  const kini=cuplik();let beda=0;
-  for(let i=0;i<kini.length;i++)if(Math.abs(kini[i]-acuan[i])>28)beda++;
-  const batas=mode==='pintu'?.04:.15;
-  kena=beda/kini.length>batas?kena+1:0;
-  if(mode==='pintu')acuan=kini;
-  const bahaya=kena>=(mode==='pintu'?2:4);
-  $('cam').classList.toggle('alarm',bahaya||Date.now()-terakhir<3000);
-  if(bahaya&&Date.now()-terakhir>5000){
-    terakhir=Date.now();bunyi();navigator.vibrate?.([300,100,300]);
-    const teks=mode==='pintu'?'Ada gerakan di pintu':'Objek dipindahkan atau tertutup';
-    bukti.unshift([new Date().toLocaleTimeString('id-ID')+' '+teks,potret()]);bukti.length=Math.min(bukti.length,12);
-    log(teks);notif(teks);
-  }else if(Date.now()-terakhir<3000&&Date.now()-terakhir>900)bunyi();
+  const kini=cuplik(),beda=selisih(acuan,kini);
+  if(mode==='pintu'){
+    acuan=dalam(kini);kena=beda>.06?kena+1:0;
+    if(kena>=2&&Date.now()-terakhir>5000)lapor2('Ada gerakan di pintu',true);
+    $('cam').classList.toggle('alarm',Date.now()-terakhir<3000);
+    return;
+  }
+  if(tanganDiArea())adaTangan=Date.now();
+  const tanganBaru=Date.now()-adaTangan<4000;
+  kena=beda>.22?kena+1:0;
+  pulih=beda<.16?pulih+1:0;
+  if(keadaan!=='aman'&&pulih>=3){keadaan='aman';terakhir=0;lapor2('Objek sudah kembali, aman');}
+  else if(kena>=5){
+    const baru=Date.now()-adaTangan<600?'diambil':keadaan==='diambil'||keadaan==='hilang'||tanganBaru?'hilang':'berubah';
+    if(baru!==keadaan){keadaan=baru;lapor2({diambil:'Seseorang sedang mengambil objek',hilang:'Objek telah diambil seseorang',berubah:'Objek bergeser atau tertutup'}[baru],true)}
+  }
+  const bahaya=keadaan!=='aman';
+  $('cam').classList.toggle('alarm',bahaya);
+  if(bahaya&&Date.now()-terakhir>1500){terakhir=Date.now();bunyi()}
 }
 function selesai(){
   clearInterval(timer);clearInterval(hitungJeda);mode='';area=null;
@@ -304,7 +332,7 @@ function pilihArea(jenis){
     let n=10;notif('Aktif dalam 10 detik, menjauhlah');
     hitungJeda=setInterval(async()=>{
       if(--n>0)return notif('Aktif dalam '+n);
-      clearInterval(hitungJeda);acuan=cuplik();kena=0;timer=setInterval(pantau,250);notif('Penjaga aktif');log('Penjaga '+mode+' aktif.');
+      clearInterval(hitungJeda);acuan=dalam(cuplik());kena=0;pulih=0;adaTangan=0;keadaan='aman';terakhir=0;timer=setInterval(pantau,250);notif('Penjaga aktif');log('Penjaga '+mode+' aktif.');
       try{kunci=await navigator.wakeLock?.request('screen')}catch{}
     },1000);
   };
