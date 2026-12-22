@@ -58,11 +58,28 @@ button[aria-pressed=true]{background:var(--text);color:var(--bg)}
 #isi input{margin-top:12px;border:1px solid var(--line)}
 #isi img{width:100%;margin-top:10px}
 #isi{max-height:55dvh;overflow:auto}
+body{gap:12px;padding-inline:14px}
+header h1{display:flex;align-items:center;gap:10px;font-size:20px}
+h1::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--text);box-shadow:0 0 12px var(--text)}
+button{clip-path:none;border-radius:14px;min-height:46px;font-size:13px}
+.kotak{border-radius:22px;overflow:hidden;box-shadow:inset 0 1px 0 #ffffff14}
+#layar{background:var(--panel);justify-content:safe center;padding:22px}
+h2{letter-spacing:-.01em}
+nav{display:grid;grid-template-columns:repeat(4,1fr);overflow:visible}
+nav button{padding:8px 4px;white-space:normal;line-height:1.25}
+.angka{border:0;gap:8px;padding:0}
+.angka div{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+#log div{border-bottom:1px solid var(--line);padding:5px 0}
+dialog{border-radius:26px;border-color:var(--line)}
+#isiMenu{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+#menu>form button{width:100%}
+#notif{border-radius:14px}
 </style>
 </head>
 <body>
 <header><h1>FydzNotDev Vision</h1><button id="kontak">Kontak</button></header>
-<nav><button id="jaga">Penjaga</button><button id="galeri">Galeri bukti</button><button data-f="benda" aria-pressed="false">Deteksi benda</button><button data-f="wajah" aria-pressed="true">Deteksi wajah</button><button data-f="rangka" aria-pressed="true">Rangka tangan</button><button data-f="suara" aria-pressed="false">Suara</button><button data-f="pose" aria-pressed="false">Foto pose ✌️</button><button id="senter" aria-pressed="false">Senter</button><button id="tema">Ganti tema</button><button id="unduh">Unduh riwayat</button><button id="penuh">Layar penuh</button></nav>
+<nav><button id="jaga">Penjaga</button><button id="galeri">Galeri bukti</button><button data-f="benda" aria-pressed="false">Deteksi benda</button><button id="kompatibel">Mode kompatibel</button><button data-f="wajah" aria-pressed="true">Deteksi wajah</button><button data-f="rangka" aria-pressed="true">Rangka tangan</button><button data-f="suara" aria-pressed="false">Suara</button><button data-f="pose" aria-pressed="false">Foto pose ✌️</button><button id="senter" aria-pressed="false">Senter</button><button id="tema">Ganti tema</button><button id="unduh">Unduh riwayat</button><button id="penuh">Layar penuh</button><button id="bukaMenu">Menu</button></nav>
+<dialog id="menu"><h2>Menu</h2><div id="isiMenu"></div><form method="dialog"><button class="utama">Tutup</button></form></dialog>
 <section class="kotak" id="layar">
   <h2 id="aksiNow" role="status">Sistem siaga</h2>
   <p id="benda">Kamera belum aktif.</p>
@@ -157,10 +174,16 @@ function lapor(t){
   if(t.includes('mengambil')) notif('Objek diambil');
   if(fitur.suara&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='id-ID';speechSynthesis.speak(u)}
 }
-function loop(now){
+const PAKAI=location.hash==='#cpu'?'CPU':'GPU';
+let galat=0;
+function loop(){
   if(!jalan) return;
   requestAnimationFrame(loop);
   if(mode) return;
+  try{proses(performance.now())}
+  catch(e){if(galat++<3){log('Error deteksi: '+e.message);notif('Deteksi error, coba Mode kompatibel')}}
+}
+function proses(now){
   if(v.readyState<2) return;
   const W=v.videoWidth,H=v.videoHeight;
   if(c.width!==W){c.width=W;c.height=H}
@@ -218,9 +241,9 @@ async function mulai(){
     log('Meminta akses kamera...');await kamera();
     log('Memuat modul deteksi...');
     const url='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',M=await import(url+'/vision_bundle.mjs'),f=await M.FilesetResolver.forVisionTasks(url+'/wasm'),m='https://storage.googleapis.com/mediapipe-models/';
-    tangan=await M.HandLandmarker.createFromOptions(f,{baseOptions:{delegate:'GPU',modelAssetPath:m+'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},runningMode:'VIDEO',numHands:1});
-    muatBenda=async()=>{obj=await M.ObjectDetector.createFromOptions(f,{baseOptions:{delegate:'GPU',modelAssetPath:m+'object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite'},runningMode:'VIDEO',scoreThreshold:.5,maxResults:5});};
-    try{wajahAI=await M.FaceDetector.createFromOptions(f,{baseOptions:{delegate:'GPU',modelAssetPath:m+'face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite'},runningMode:'VIDEO'})}catch{log('Deteksi wajah gagal dimuat.')}
+    tangan=await M.HandLandmarker.createFromOptions(f,{baseOptions:{delegate:PAKAI,modelAssetPath:m+'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},runningMode:'VIDEO',numHands:1});
+    muatBenda=async()=>{obj=await M.ObjectDetector.createFromOptions(f,{baseOptions:{delegate:PAKAI,modelAssetPath:m+'object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite'},runningMode:'VIDEO',scoreThreshold:.5,maxResults:5});};
+    try{wajahAI=await M.FaceDetector.createFromOptions(f,{baseOptions:{delegate:PAKAI,modelAssetPath:m+'face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite'},runningMode:'VIDEO'})}catch{log('Deteksi wajah gagal dimuat.')}
     jalan=true;b.hidden=true;$('ket').hidden=true;$('balik').hidden=$('foto').hidden=false;
     log('Sistem aktif.');notif('Deteksi aktif');requestAnimationFrame(loop);
   }catch(e){
@@ -278,6 +301,22 @@ function selisih(ref,kini){
   }
   return min;
 }
+const KEPEKAAN=[['Sedang',1],['Rendah',1.5],['Tinggi',.7]];let tingkat=0,latar,geserHP=0;
+function bingkai(){
+  kecil.width=32;kecil.height=24;kg.drawImage(v,0,0,32,24);
+  const d=kg.getImageData(0,0,32,24).data,o=new Float32Array(768);let n=0;
+  for(let i=0;i<768;i++){o[i]=(d[i*4]+d[i*4+1]+d[i*4+2])/3;n+=o[i]}
+  return o.map(p=>p-n/768);
+}
+// bagian di luar kotak ikut berubah banyak = HP-nya yang bergerak
+function hpGeser(){
+  const kini=bingkai(),x0=arah==='user'?1-area.x-area.w:area.x;let beda=0,n=0;
+  for(let y=0;y<24;y++)for(let x=0;x<32;x++){
+    const px=x/32,py=y/24;if(px>=x0&&px<x0+area.w&&py>=area.y&&py<area.y+area.h)continue;
+    n++;if(Math.abs(kini[y*32+x]-latar[y*32+x])>30)beda++;
+  }
+  latar=kini;return n>100&&beda/n>.25;
+}
 function tanganDiArea(){
   const x=arah==='user'?1-area.x-area.w:area.x;
   return tangan.detectForVideo(v,performance.now()).landmarks.some(l=>l.some(p=>p.x>x-.05&&p.x<x+area.w+.05&&p.y>area.y-.05&&p.y<area.y+area.h+.05));
@@ -293,15 +332,18 @@ function lapor2(teks,alarm){
 function pantau(){
   const kini=cuplik(),beda=selisih(acuan,kini);
   if(mode==='pintu'){
-    acuan=dalam(kini);kena=beda>.06?kena+1:0;
+    acuan=dalam(kini);kena=beda>.06*KEPEKAAN[tingkat][1]?kena+1:0;
     if(kena>=2&&Date.now()-terakhir>5000)lapor2('Ada gerakan di pintu',true);
     $('cam').classList.toggle('alarm',Date.now()-terakhir<3000);
     return;
   }
   if(tanganDiArea())adaTangan=Date.now();
+  if(hpGeser()&&Date.now()-adaTangan>2000){if(Date.now()-geserHP>4000)notif('HP bergerak, sandarkan dengan stabil');geserHP=Date.now()}
+  if(Date.now()-geserHP<1500){kena=0;return}
+  const p=KEPEKAAN[tingkat][1];
   const tanganBaru=Date.now()-adaTangan<4000;
-  kena=beda>.22?kena+1:0;
-  pulih=beda<.16?pulih+1:0;
+  kena=beda>.22*p?kena+1:0;
+  pulih=beda<Math.min(.25,.16*p)?pulih+1:0;
   if(keadaan!=='aman'&&pulih>=3){keadaan='aman';terakhir=0;lapor2('Objek sudah kembali, aman');}
   else if(kena>=5){
     const baru=Date.now()-adaTangan<600?'diambil':keadaan==='diambil'||keadaan==='hilang'||tanganBaru?'hilang':'berubah';
@@ -332,7 +374,7 @@ function pilihArea(jenis){
     let n=10;notif('Aktif dalam 10 detik, menjauhlah');
     hitungJeda=setInterval(async()=>{
       if(--n>0)return notif('Aktif dalam '+n);
-      clearInterval(hitungJeda);acuan=dalam(cuplik());kena=0;pulih=0;adaTangan=0;keadaan='aman';terakhir=0;timer=setInterval(pantau,250);notif('Penjaga aktif');log('Penjaga '+mode+' aktif.');
+      clearInterval(hitungJeda);acuan=dalam(cuplik());latar=bingkai();geserHP=0;kena=0;pulih=0;adaTangan=0;keadaan='aman';terakhir=0;timer=setInterval(pantau,250);notif('Penjaga aktif');log('Penjaga '+mode+' aktif.');
       try{kunci=await navigator.wakeLock?.request('screen')}catch{}
     },1000);
   };
@@ -348,6 +390,15 @@ $('stop').onclick=()=>{
   if(!pin)return selesai();
   let i;popup('Masukkan PIN','Untuk mematikan penjaga.',[['Matikan',()=>i.value===pin?selesai():notif('PIN salah'),1]]);i=isian('PIN');
 };
+$('kompatibel').onclick=()=>popup(PAKAI==='CPU'?'Kembali ke mode cepat':'Mode kompatibel','Pakai jika tangan atau wajah tidak terdeteksi. Halaman dimuat ulang.',[['Lanjutkan',()=>{location.hash=PAKAI==='CPU'?'':'cpu';location.reload()},1]]);
+log('Mode deteksi: '+PAKAI);
+const utama=['jaga','senter','bukaMenu'];
+for(const b of [...document.querySelectorAll('nav button')])if(!utama.includes(b.id)&&b.dataset.f!=='benda')$('isiMenu').append(b);
+const peka=document.createElement('button');peka.textContent='Kepekaan alarm: Sedang';
+peka.onclick=()=>{tingkat=(tingkat+1)%3;peka.textContent='Kepekaan alarm: '+KEPEKAAN[tingkat][0]};
+$('isiMenu').append(peka,$('kontak'));
+$('isiMenu').addEventListener('click',e=>{if(e.target!==peka&&!e.target.dataset.f&&e.target.id!=='tema')$('menu').close()},true);
+$('bukaMenu').onclick=()=>$('menu').showModal();
 $('galeri').onclick=()=>{
   popup('Galeri bukti',bukti.length?'Hilang jika halaman ditutup.':'Belum ada kejadian.',[]);
   for(const [t,src] of bukti){const a=document.createElement('a'),im=new Image();a.href=src;a.download='bukti.jpg';im.src=src;im.alt=t;a.append(im);$('isi').append(t,a)}
